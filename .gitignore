@@ -11,6 +11,7 @@ htmlcov/
 # Environment
 .env
 .env.local
+.vercel
 
 # OS / IDE
 .DS_Store

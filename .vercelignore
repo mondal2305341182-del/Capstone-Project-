@@ -1,0 +1,8 @@
+Evaluation/
+Riverbank Erosion Prediction/
+backend/
+docs/
+.github/
+.pytest_cache/
+docker-compose.yml
+*.md
