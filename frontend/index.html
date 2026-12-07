@@ -212,8 +212,11 @@ RiverSense | IoT &amp; ML Riverbank Erosion Monitoring System
 
 <script>
 
-// RENDER ML API CONFIGURATION
-const ML_API_BASE = "https://backend-capstone-3qkn.onrender.com";
+// ML API CONFIGURATION (supports ?api=..., local Docker/uvicorn, or deployed Render API)
+const DEFAULT_RENDER_API = "https://backend-capstone-3qkn.onrender.com";
+const apiParam = new URLSearchParams(window.location.search).get("api");
+const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const ML_API_BASE = (apiParam || (isLocalHost ? "http://localhost:7860" : DEFAULT_RENDER_API)).replace(/\/+$/, "");
 
 // MQTT CONFIGURATION
 const broker = "wss://test.mosquitto.org:8081/mqtt";
