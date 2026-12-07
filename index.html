@@ -1,213 +1,546 @@
-
 <!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>RiverSense | Smart Riverbank Monitoring</title>
+<title>RiverSense | Monitoring & ML Early Warning Dashboard</title>
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
 <style>
-*{box-sizing:border-box;margin:0;padding:0}
-body{font-family:Arial,sans-serif;background:#f2f6fa;color:#183047}
-header{background:#103b59;color:white;padding:22px 5%;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px}
-header h1{font-size:25px}
-header p{font-size:12px;color:#c5dce9;margin-top:5px}
-.status{background:#176b50;padding:9px 15px;border-radius:20px;font-size:12px}
-main{max-width:1250px;margin:30px auto;padding:0 20px}
-.heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px;gap:10px;flex-wrap:wrap}
-.heading h2{font-size:23px}
-.demo{font-size:11px;color:#93600b;background:#fff0ce;padding:9px 12px;border-radius:20px}
-.grid{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
-.card,.panel{background:white;padding:20px;border-radius:13px;box-shadow:0 3px 15px #193b5510}
-.card h3{font-size:13px;color:#718394;font-weight:500}
-.value{font-size:27px;font-weight:bold;margin:15px 0 7px}
-.unit{font-size:13px;color:#748697}
-.note{font-size:11px;color:#8795a2}
-.content{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;margin-top:20px}
-.panel h3{font-size:17px;margin-bottom:8px}
-.panel p{font-size:12px;color:#8795a2;margin-bottom:18px}
-.risk{font-size:30px;color:#d18a1c;font-weight:bold;margin:15px 0}
-.progress{height:10px;background:#edf0f3;border-radius:20px;overflow:hidden}
-.progress div{height:100%;width:72%;background:#e3a332}
-.info{display:flex;justify-content:space-between;gap:10px;padding:13px 0;border-bottom:1px solid #edf0f3;font-size:13px}
-.info span{color:#788897}
-.bottom{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:20px}
-.sensor{display:flex;justify-content:space-between;gap:10px;padding:13px 0;border-bottom:1px solid #edf0f3;font-size:13px}
-.online{color:#16845b;font-weight:bold}
-.gps-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-.gps-box{background:#f2f7fa;border-radius:9px;padding:13px}
-.gps-box small{color:#788897}
-.gps-box strong{display:block;margin-top:7px;font-size:16px;overflow-wrap:anywhere}
-.map{height:180px;background:#e2f0e9;border-radius:10px;display:flex;align-items:center;justify-content:center;text-align:center;margin-top:14px;padding:15px}
-footer{text-align:center;color:#8998a5;font-size:12px;margin:30px 0;line-height:1.6}
-@media(max-width:850px){.grid{grid-template-columns:repeat(2,1fr)}.content,.bottom{grid-template-columns:1fr}}
-@media(max-width:480px){.grid{grid-template-columns:1fr 1fr}.card{padding:14px}.value{font-size:22px}main{padding:0 12px}}
+*{box-sizing:border-box}
+body{
+  margin:0;font-family:Arial,sans-serif;
+  background:#0b1220;color:#e5e7eb
+}
+header{
+  padding:20px 5%;background:#111c30;
+  display:flex;justify-content:space-between;
+  align-items:center;flex-wrap:wrap;gap:12px
+}
+h1{margin:0;color:#38bdf8}
+main{padding:25px 5%}
+.status-row{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:14px}
+.status{font-weight:bold}
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+  gap:18px;margin-top:22px
+}
+.card{
+  background:#17243a;padding:20px;
+  border-radius:12px;border:1px solid #293b56
+}
+.card h3{color:#94a3b8;font-size:14px;margin-top:0}
+.value{font-size:28px;font-weight:bold;margin:12px 0}
+.unit{font-size:13px;color:#94a3b8}
+.normal{color:#22c55e;font-weight:bold}
+.watch{color:#f59e0b;font-weight:bold}
+.warning{color:#ef4444;font-weight:bold}
+.chart{
+  background:#17243a;padding:20px;
+  margin-top:25px;border-radius:12px;border:1px solid #293b56
+}
+canvas{max-height:300px}
+#alertBox{
+  margin-top:20px;padding:18px;
+  border-radius:10px;background:#173526;
+  color:#4ade80;font-weight:bold
+}
+#alertBox.danger{background:#451b25;color:#fca5a5}
+.ml-panel{
+  margin-top:22px;padding:20px;
+  background:#132038;border-radius:12px;
+  border:1px solid #38bdf855
+}
+.ml-header{
+  display:flex;justify-content:space-between;
+  align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px
+}
+.ml-header h2{margin:0;font-size:18px;color:#38bdf8}
+.btn-group{display:flex;gap:8px;flex-wrap:wrap}
+button{
+  background:#1e3a5f;color:#e5e7eb;border:1px solid #38bdf855;
+  padding:8px 12px;border-radius:8px;cursor:pointer;font-size:13px
+}
+button:hover{background:#264b7a}
+.badge{
+  display:inline-block;padding:4px 10px;border-radius:999px;
+  font-size:13px;font-weight:bold
+}
+.badge.low{background:#173526;color:#4ade80}
+.badge.medium{background:#422c11;color:#fbbf24}
+.badge.high{background:#451b25;color:#fca5a5}
+.disclaimer{
+  margin-top:12px;font-size:12px;color:#94a3b8
+}
+footer{text-align:center;color:#94a3b8;padding:25px}
 </style>
 </head>
+
 <body>
 
 <header>
- <div>
-  <h1>🌊 RiverSense</h1>
-  <p>IoT & AI-Based Riverbank Erosion Prediction System</p>
- </div>
- <div class="status">● DEMO ONLINE</div>
+  <div>
+    <h1>RiverSense</h1>
+    <small>IoT &amp; ML Riverbank Erosion Early Warning System</small>
+  </div>
+  <div class="status-row">
+    <div>MQTT: <span id="connection" class="warning">Connecting...</span></div>
+    <div>ML API: <span id="mlStatus" class="watch">Waking up...</span></div>
+  </div>
 </header>
 
 <main>
- <div class="heading">
-  <div>
-   <h2>Live Monitoring Dashboard</h2>
-   <p style="color:#8795a2;font-size:12px;margin-top:6px">Monitoring Station: RS-001 | Bangladesh</p>
-  </div>
-  <div class="demo">SIMULATED DATA — NOT REAL SENSOR READINGS</div>
- </div>
 
- <section class="grid">
-  <div class="card">
-   <h3>🌊 Water Level</h3>
-   <div class="value" id="water">5.42 <span class="unit">m</span></div>
-   <div class="note">JSN-SR04T</div>
-  </div>
-  <div class="card">
-   <h3>🌧️ Rain Status</h3>
-   <div class="value" id="rain">Detected</div>
-   <div class="note">FC-37 / YL-83</div>
-  </div>
-  <div class="card">
-   <h3>📐 Bank Tilt</h3>
-   <div class="value" id="tilt">2.4 <span class="unit">°</span></div>
-   <div class="note">MPU6050</div>
-  </div>
-  <div class="card">
-   <h3>💧 Soil Moisture</h3>
-   <div class="value" id="soil">68 <span class="unit">%</span></div>
-   <div class="note">Soil Moisture Sensor</div>
-  </div>
-  <div class="card">
-   <h3>〰️ Vibration</h3>
-   <div class="value" id="vibration">Detected</div>
-   <div class="note">SW-420</div>
-  </div>
-  <div class="card">
-   <h3>🌡️ Temperature</h3>
-   <div class="value" id="temperature">31 <span class="unit">°C</span></div>
-   <div class="note">DHT22</div>
-  </div>
-  <div class="card">
-   <h3>☁️ Humidity</h3>
-   <div class="value" id="humidity">78 <span class="unit">%</span></div>
-   <div class="note">DHT22</div>
-  </div>
-  <div class="card">
-   <h3>📍 GPS Status</h3>
-   <div class="value" style="font-size:21px" id="gpsStatus">Searching</div>
-   <div class="note">NEO-6M GPS Module</div>
-  </div>
- </section>
+<h2>Live Sensor Monitoring</h2>
+<p>Real-time ESP32-S3 environmental and riverbank sensor readings + 1-hour ML risk forecast</p>
 
- <section class="content">
-  <div class="panel">
-   <h3>Water Level History</h3>
-   <p>Recent water-level readings · Sample data</p>
-   <canvas id="waterChart"></canvas>
-  </div>
+<div class="grid">
 
-  <div class="panel">
-   <h3>AI Erosion Prediction</h3>
-   <p>Machine Learning risk estimation</p>
-   <div style="font-size:12px;color:#8795a2">Estimated Risk Score</div>
-   <div class="risk">72% — HIGH</div>
-   <div class="progress"><div></div></div>
-   <div class="info"><span>Risk Category</span><b>HIGH</b></div>
-   <div class="info"><span>Prediction Horizon</span><b>Model dependent</b></div>
-   <div class="info"><span>Model Status</span><b style="color:#c88719">Demo Only</b></div>
-   <div class="info"><span>Last Prediction</span><b id="predictionTime">--</b></div>
-  </div>
- </section>
+<div class="card">
+<h3>Water Level</h3>
+<div class="value" id="water">--</div>
+<div class="unit">cm (0–75 cm demo scale)</div>
+</div>
 
- <section class="bottom">
-  <div class="panel">
-   <h3>GPS Live Location</h3>
-   <p>NEO-6M GPS Module · Sample coordinates until hardware connection</p>
-   <div class="gps-grid">
-    <div class="gps-box"><small>Latitude</small><strong id="latitude">22.8456° N</strong></div>
-    <div class="gps-box"><small>Longitude</small><strong id="longitude">89.5403° E</strong></div>
-    <div class="gps-box"><small>GPS Satellites</small><strong id="satellites">--</strong></div>
-    <div class="gps-box"><small>Signal Status</small><strong id="gpsSignal">Demo</strong></div>
-   </div>
-   <div class="map">
-    <div>
-     <div style="font-size:35px">📍</div>
-     <b>RiverSense Station RS-001</b>
-     <p style="margin-top:7px">GPS map position will update when NEO-6M is connected.</p>
-     <a id="mapLink" href="https://www.google.com/maps" target="_blank" style="font-size:12px;color:#1677b8">Open Map</a>
+<div class="card">
+<h3>Temperature</h3>
+<div class="value" id="temperature">--</div>
+<div class="unit">°C</div>
+</div>
+
+<div class="card">
+<h3>Humidity</h3>
+<div class="value" id="humidity">--</div>
+<div class="unit">%</div>
+</div>
+
+<div class="card">
+<h3>Rain Sensor</h3>
+<div class="value" id="rain">--</div>
+<div class="unit">Raw ADC value</div>
+</div>
+
+<div class="card">
+<h3>Heavy Rain</h3>
+<div class="value" id="heavyRain">--</div>
+</div>
+
+<div class="card">
+<h3>Soil Moisture</h3>
+<div class="value" id="soil">--</div>
+<div class="unit">Digital reading</div>
+</div>
+
+<div class="card">
+<h3>MPU6050 Shake</h3>
+<div class="value" id="shake">--</div>
+<div class="unit">g</div>
+</div>
+
+<div class="card">
+<h3>Bank Movement</h3>
+<div class="value" id="movement">--</div>
+</div>
+
+</div>
+
+<div id="alertBox">Waiting for sensor data...</div>
+
+<section class="ml-panel">
+  <div class="ml-header">
+    <h2>ML Early-Warning Forecast (Next 1 Hour)</h2>
+    <div class="btn-group">
+      <button type="button" onclick="wakeMlApi()">Ping ML API</button>
+      <button type="button" onclick="sendDemoSample('normal')">Test Normal Sample</button>
+      <button type="button" onclick="sendDemoSample('risk')">Test High-Risk Sample</button>
+      <button type="button" id="resumeMqttBtn" onclick="resumeLiveMqtt()" style="display:none;background:#173526;border-color:#22c55e;">Resume Live MQTT</button>
     </div>
-   </div>
   </div>
 
-  <div class="panel">
-   <h3>Sensor & Device Status</h3>
-   <p>Monitoring device health</p>
-   <div class="sensor"><span>ESP32 Controller</span><b class="online">● Demo Online</b></div>
-   <div class="sensor"><span>JSN-SR04T</span><b class="online">● Demo Active</b></div>
-   <div class="sensor"><span>Rain Sensor</span><b class="online">● Demo Active</b></div>
-   <div class="sensor"><span>MPU6050</span><b class="online">● Demo Active</b></div>
-   <div class="sensor"><span>Soil Moisture</span><b class="online">● Demo Active</b></div>
-   <div class="sensor"><span>SW-420 / DHT22</span><b class="online">● Demo Active</b></div>
-   <div class="sensor"><span>NEO-6M GPS</span><b class="online">● Demo Display</b></div>
-   <div class="sensor"><span>ML Prediction Service</span><b style="color:#c88719">● Not Connected</b></div>
-  </div>
- </section>
+  <div class="grid" style="margin-top:0">
+    <div class="card">
+      <h3>Predicted Risk Class</h3>
+      <div class="value"><span id="mlClass" class="badge">--</span></div>
+      <div class="unit" id="mlModelName">Model: --</div>
+    </div>
 
- <footer>
-  RiverSense | Academic Project Prototype<br>
-  Demo values are simulated. Real sensor readings require ESP32 integration and live AI prediction requires a trained ML model.
- </footer>
+    <div class="card">
+      <h3>High-Risk Probability</h3>
+      <div class="value" id="mlProb">--</div>
+      <div class="unit">Binary label: <span id="mlLabel">--</span></div>
+    </div>
+
+    <div class="card">
+      <h3>Class Probabilities</h3>
+      <div class="value" style="font-size:16px;line-height:1.6" id="mlClassProbs">
+        Low: -- | Medium: -- | High: --
+      </div>
+      <div class="unit">Buffered history points: <span id="mlHistoryCount">0</span></div>
+    </div>
+  </div>
+
+  <div class="disclaimer">
+    Note: Predictions come from a prototype model trained on synthetic proxy-labeled data and do not represent verified real-world erosion accuracy. Render free-tier API may take ~30–50s to wake after 15 min idle.
+  </div>
+</section>
+
+<div class="chart">
+<h3>Water Level History</h3>
+<canvas id="waterChart"></canvas>
+</div>
+
+<div class="chart">
+<h3>Temperature History</h3>
+<canvas id="tempChart"></canvas>
+</div>
+
+<div class="chart">
+<h3>Humidity History</h3>
+<canvas id="humidityChart"></canvas>
+</div>
+
+<p>Last Updated: <span id="lastUpdate">--</span></p>
+
 </main>
 
-<script>
-const historyData=[4.8,4.9,5.0,5.1,5.15,5.2,5.3,5.35,5.42];
+<footer>
+RiverSense | IoT &amp; ML Riverbank Erosion Monitoring System
+</footer>
 
-new Chart(document.getElementById('waterChart'),{
- type:'line',
- data:{
-  labels:['10 AM','11 AM','12 PM','1 PM','2 PM','3 PM','4 PM','5 PM','Now'],
-  datasets:[{
-   label:'Water Level (m)',
-   data:historyData,
-   borderColor:'#1687bd',
-   backgroundColor:'rgba(22,135,189,.12)',
-   fill:true,tension:.35
-  }]
- },
- options:{responsive:true,plugins:{legend:{display:false}}}
+<script>
+
+// ML API CONFIGURATION (supports ?api=..., local Docker/uvicorn, or deployed Render API)
+const DEFAULT_RENDER_API = "https://backend-capstone-3qkn.onrender.com";
+const apiParam = new URLSearchParams(window.location.search).get("api");
+const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const ML_API_BASE = (apiParam || (isLocalHost ? "http://localhost:7860" : DEFAULT_RENDER_API)).replace(/\/+$/, "");
+
+// MQTT CONFIGURATION
+const broker = "wss://test.mosquitto.org:8081/mqtt";
+const topic = "riversense/sensors";
+
+const client = mqtt.connect(broker, {
+  clientId: "RiverSense_Web_" + Math.random().toString(16).slice(2),
+  clean: true,
+  connectTimeout: 10000,
+  reconnectPeriod: 3000
 });
 
-// Demo sensor values only. Replace this function with ESP32 API data.
-function updateDemo(){
- document.getElementById('water').innerHTML=(5.42+(Math.random()-.5)*.08).toFixed(2)+' <span class="unit">m</span>';
- document.getElementById('tilt').innerHTML=(2.4+(Math.random()-.5)*.2).toFixed(1)+' <span class="unit">°</span>';
- document.getElementById('soil').innerHTML=Math.round(68+(Math.random()-.5)*3)+' <span class="unit">%</span>';
- document.getElementById('temperature').innerHTML=(31+(Math.random()-.5)).toFixed(1)+' <span class="unit">°C</span>';
- document.getElementById('humidity').innerHTML=Math.round(78+(Math.random()-.5)*3)+' <span class="unit">%</span>';
- document.getElementById('rain').textContent=Math.random()>.35?'Detected':'Not Detected';
- document.getElementById('vibration').textContent=Math.random()>.65?'Detected':'No Event';
- document.getElementById('predictionTime').textContent=new Date().toLocaleTimeString();
+const connection = document.getElementById("connection");
+const mlStatus = document.getElementById("mlStatus");
+
+client.on("connect", () => {
+  connection.innerText = "CONNECTED";
+  connection.className = "normal";
+  client.subscribe(topic);
+});
+
+client.on("offline", () => {
+  connection.innerText = "OFFLINE";
+  connection.className = "warning";
+});
+
+client.on("error", () => {
+  connection.innerText = "ERROR";
+  connection.className = "warning";
+});
+
+// WAKE RENDER ML API ON LOAD
+async function wakeMlApi() {
+  mlStatus.innerText = "Waking up...";
+  mlStatus.className = "watch";
+  try {
+    const res = await fetch(`${ML_API_BASE}/health`);
+    if (res.ok) {
+      mlStatus.innerText = "ONLINE";
+      mlStatus.className = "normal";
+    } else {
+      mlStatus.innerText = "ERROR (" + res.status + ")";
+      mlStatus.className = "warning";
+    }
+  } catch (err) {
+    mlStatus.innerText = "UNREACHABLE";
+    mlStatus.className = "warning";
+  }
+}
+wakeMlApi();
+
+// CHART CONFIGURATION
+function createChart(id, label) {
+  return new Chart(document.getElementById(id), {
+    type: "line",
+    data: {
+      labels: [],
+      datasets: [{
+        label: label,
+        data: [],
+        borderWidth: 2,
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true,
+      animation: false,
+      scales: {
+        x: { ticks: { color: "#94a3b8" } },
+        y: { ticks: { color: "#94a3b8" } }
+      },
+      plugins: {
+        legend: { labels: { color: "#e5e7eb" } }
+      }
+    }
+  });
 }
 
-// Demo coordinates only. Replace with NEO-6M latitude/longitude from ESP32.
-const demoGPS={latitude:22.8456,longitude:89.5403,satellites:7};
-document.getElementById('latitude').textContent=demoGPS.latitude.toFixed(4)+'° N';
-document.getElementById('longitude').textContent=demoGPS.longitude.toFixed(4)+'° E';
-document.getElementById('satellites').textContent=demoGPS.satellites;
-document.getElementById('gpsStatus').textContent='Demo Fix';
-document.getElementById('gpsSignal').textContent='Sample Data';
-document.getElementById('mapLink').href=
- 'https://www.google.com/maps?q='+demoGPS.latitude+','+demoGPS.longitude;
+const waterChart = createChart("waterChart", "Water Level (cm)");
+const tempChart = createChart("tempChart", "Temperature (°C)");
+const humidityChart = createChart("humidityChart", "Humidity (%)");
 
-updateDemo();
-setInterval(updateDemo,3000);
+function updateChart(chart, value) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return;
+
+  const time = new Date().toLocaleTimeString();
+
+  chart.data.labels.push(time);
+  chart.data.datasets[0].data.push(value);
+
+  if (chart.data.labels.length > 20) {
+    chart.data.labels.shift();
+    chart.data.datasets[0].data.shift();
+  }
+
+  chart.update("none");
+}
+
+let lastMlRequestAt = 0;
+let mlRequestInFlight = false;
+let demoPaused = false;
+let latestMlSeq = 0;
+
+function renderMlPrediction(pred) {
+  mlStatus.innerText = "ONLINE";
+  mlStatus.className = "normal";
+
+  const cls = pred.erosion_risk_class || "--";
+  const clsEl = document.getElementById("mlClass");
+  clsEl.innerText = cls.toUpperCase();
+  clsEl.className = "badge " + cls.toLowerCase();
+
+  document.getElementById("mlProb").innerText =
+    (Number(pred.high_risk_probability) * 100).toFixed(1) + "%";
+  document.getElementById("mlLabel").innerText =
+    pred.erosion_risk_label === 1 ? "1 (High Risk)" : "0 (Low/Normal)";
+  document.getElementById("mlModelName").innerText =
+    "Model: " + (pred.model_name || "--");
+  document.getElementById("mlHistoryCount").innerText =
+    pred.buffered_history_count ?? "stateless demo";
+
+  const cp = pred.class_probabilities || {};
+  const fmt = (k) => cp[k] != null ? (cp[k] * 100).toFixed(1) + "%" : "--";
+  document.getElementById("mlClassProbs").innerText =
+    `Low: ${fmt("Low")} | Medium: ${fmt("Medium")} | High: ${fmt("High")}`;
+}
+
+async function callMlEndpoint(endpoint, payload) {
+  const seq = ++latestMlSeq;
+  mlRequestInFlight = true;
+  lastMlRequestAt = Date.now();
+  try {
+    const res = await fetch(`${ML_API_BASE}${endpoint}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const pred = await res.json();
+    // Ignore stale/out-of-order responses or MQTT responses arriving after demo pause
+    if (seq !== latestMlSeq) return;
+    if (endpoint === "/predict-mqtt" && demoPaused) return;
+    renderMlPrediction(pred);
+  } catch (err) {
+    if (seq !== latestMlSeq) return;
+    console.error("ML API error:", err);
+    mlStatus.innerText = "ERROR / SLEEPING";
+    mlStatus.className = "warning";
+  } finally {
+    mlRequestInFlight = false;
+  }
+}
+
+async function predictWithMlApi(data) {
+  const nowMs = Date.now();
+  if (mlRequestInFlight || nowMs - lastMlRequestAt < 2000) return;
+
+  const rawWater = Number(data.water_level);
+  if (!Number.isFinite(rawWater) || rawWater < 0) return;
+  const clampedWater = Math.min(75, Math.max(0, rawWater));
+
+  const tempVal = Number(data.temperature);
+  const humVal = Number(data.humidity);
+  const shakeVal = Number(data.shake_value);
+  const rainVal = Number(data.rain_value);
+
+  const payload = {
+    station_id: data.station_id || "Node1",
+    station_code: Number.isFinite(Number(data.station_code)) ? Number(data.station_code) : 1,
+    water_level: clampedWater,
+    water_alert: data.water_alert != null ? Number(data.water_alert) : undefined,
+    rain_value: Number.isFinite(rainVal) ? Math.min(4095, Math.max(0, Math.round(rainVal))) : 3800,
+    heavy_rain: data.heavy_rain != null ? Number(data.heavy_rain) : undefined,
+    soil_value: data.soil_value != null ? Number(data.soil_value) : (data.soil_wet ? 1 : 0),
+    soil_wet: data.soil_wet != null ? Number(data.soil_wet) : undefined,
+    temperature: Number.isFinite(tempVal) && tempVal >= 0 ? tempVal : null,
+    humidity: Number.isFinite(humVal) && humVal >= 0 ? humVal : null,
+    shake_value: Number.isFinite(shakeVal) && shakeVal >= 0 ? shakeVal : 0.005,
+    shake_alert: data.shake_alert != null ? Number(data.shake_alert) : undefined
+  };
+
+  await callMlEndpoint("/predict-mqtt", payload);
+}
+
+function applySensorUpdate(data, sourceLabel, skipMl) {
+  const set = (id, value) => {
+    document.getElementById(id).innerText = value;
+  };
+
+  set("water", data.water_level >= 0
+    ? Number(data.water_level).toFixed(2) : "Sensor Error");
+
+  set("temperature", data.temperature >= 0
+    ? Number(data.temperature).toFixed(2) : "--");
+
+  set("humidity", data.humidity >= 0
+    ? Number(data.humidity).toFixed(2) : "--");
+
+  set("rain", data.rain_value ?? "--");
+
+  set("heavyRain", data.heavy_rain ? "DETECTED" : "NO");
+
+  set("soil", data.soil_wet ? "WET" : "DRY");
+
+  set("shake", Number(data.shake_value ?? 0).toFixed(3));
+
+  set("movement", data.shake_alert ? "DETECTED" : "NORMAL");
+
+  const alertBox = document.getElementById("alertBox");
+
+  if (data.final_alert) {
+    alertBox.className = "danger";
+    alertBox.innerText = "⚠ WARNING: RIVERBANK RISK INDICATOR DETECTED";
+  } else {
+    alertBox.className = "";
+    alertBox.innerText = "✓ NORMAL: NO ALERT CONDITION DETECTED";
+  }
+
+  updateChart(waterChart, Number(data.water_level));
+  updateChart(tempChart, Number(data.temperature));
+  updateChart(humidityChart, Number(data.humidity));
+
+  set("lastUpdate", new Date().toLocaleString() + (sourceLabel ? ` (${sourceLabel})` : ""));
+  if (!skipMl) {
+    predictWithMlApi(data);
+  }
+}
+
+function resumeLiveMqtt() {
+  demoPaused = false;
+  document.getElementById("resumeMqttBtn").style.display = "none";
+  document.getElementById("lastUpdate").innerText = "Waiting for next live MQTT message...";
+}
+
+// SIMULATED TEST PAYLOADS FOR DEMO WHEN HARDWARE IS OFF (calls stateless /predict)
+async function sendDemoSample(mode) {
+  demoPaused = true;
+  document.getElementById("resumeMqttBtn").style.display = "inline-block";
+  document.getElementById("mlProb").innerText = "...";
+  document.getElementById("mlLabel").innerText = "Scoring...";
+
+  if (mode === "risk") {
+    applySensorUpdate({
+      water_level: 63.5,
+      rain_value: 920,
+      heavy_rain: 1,
+      soil_wet: 1,
+      temperature: 27.0,
+      humidity: 94.0,
+      shake_value: 0.095,
+      shake_alert: 1,
+      final_alert: 1
+    }, "Simulated High-Risk Sample — Live MQTT paused", true);
+
+    await callMlEndpoint("/predict", {
+      station_code: 2,
+      water_level_cm: 63.5,
+      water_level_change_1h_cm: -4.2,
+      water_level_change_3h_cm: 8.5,
+      water_alert: 1,
+      rain_value: 920,
+      rain_detected: 1,
+      heavy_rain: 1,
+      rain_events_6h: 24,
+      soil_value: 1,
+      soil_wet: 1,
+      soil_moisture_percent: 86.5,
+      temperature_c: 27.0,
+      humidity_percent: 94.0,
+      shake_value: 0.095,
+      mpu_tilt_deviation_deg: 6.4,
+      mpu_tilt_max_1h_deg: 6.4,
+      mpu_vibration_1h: 0.068,
+      shake_alert: 1
+    });
+  } else {
+    applySensorUpdate({
+      water_level: 24.5,
+      rain_value: 3820,
+      heavy_rain: 0,
+      soil_wet: 0,
+      temperature: 31.5,
+      humidity: 64.0,
+      shake_value: 0.004,
+      shake_alert: 0,
+      final_alert: 0
+    }, "Simulated Normal Sample — Live MQTT paused", true);
+
+    await callMlEndpoint("/predict", {
+      station_code: 1,
+      water_level_cm: 24.5,
+      water_level_change_1h_cm: -0.2,
+      water_level_change_3h_cm: -0.4,
+      water_alert: 0,
+      rain_value: 3820,
+      rain_detected: 0,
+      heavy_rain: 0,
+      rain_events_6h: 0,
+      soil_value: 0,
+      soil_wet: 0,
+      soil_moisture_percent: 44.0,
+      temperature_c: 31.5,
+      humidity_percent: 64.0,
+      shake_value: 0.004,
+      mpu_tilt_deviation_deg: 0.25,
+      mpu_tilt_max_1h_deg: 0.40,
+      mpu_vibration_1h: 0.004,
+      shake_alert: 0
+    });
+  }
+}
+
+// RECEIVE MQTT DATA
+client.on("message", (receivedTopic, message) => {
+  if (receivedTopic !== topic || demoPaused) return;
+  try {
+    const data = JSON.parse(message.toString());
+    applySensorUpdate(data, "Live MQTT", false);
+  } catch (error) {
+    console.error("Invalid MQTT data:", error);
+  }
+});
+
 </script>
+
 </body>
 </html>
