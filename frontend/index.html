@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>RiverSense | Monitoring & ML Early Warning Dashboard</title>
+
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;font-family:Arial,sans-serif;
+  background:#0b1220;color:#e5e7eb
+}
+header{
+  padding:20px 5%;background:#111c30;
+  display:flex;justify-content:space-between;
+  align-items:center;flex-wrap:wrap;gap:12px
+}
+h1{margin:0;color:#38bdf8}
+main{padding:25px 5%}
+.status-row{display:flex;gap:18px;flex-wrap:wrap;align-items:center;font-size:14px}
+.status{font-weight:bold}
+.grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(210px,1fr));
+  gap:18px;margin-top:22px
+}
+.card{
+  background:#17243a;padding:20px;
+  border-radius:12px;border:1px solid #293b56
+}
+.card h3{color:#94a3b8;font-size:14px;margin-top:0}
+.value{font-size:28px;font-weight:bold;margin:12px 0}
+.unit{font-size:13px;color:#94a3b8}
+.normal{color:#22c55e;font-weight:bold}
+.watch{color:#f59e0b;font-weight:bold}
+.warning{color:#ef4444;font-weight:bold}
+.chart{
+  background:#17243a;padding:20px;
+  margin-top:25px;border-radius:12px;border:1px solid #293b56
+}
+canvas{max-height:300px}
+#alertBox{
+  margin-top:20px;padding:18px;
+  border-radius:10px;background:#173526;
+  color:#4ade80;font-weight:bold
+}
+#alertBox.danger{background:#451b25;color:#fca5a5}
+.ml-panel{
+  margin-top:22px;padding:20px;
+  background:#132038;border-radius:12px;
+  border:1px solid #38bdf855
+}
+.ml-header{
+  display:flex;justify-content:space-between;
+  align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px
+}
+.ml-header h2{margin:0;font-size:18px;color:#38bdf8}
+.btn-group{display:flex;gap:8px;flex-wrap:wrap}
+button{
+  background:#1e3a5f;color:#e5e7eb;border:1px solid #38bdf855;
+  padding:8px 12px;border-radius:8px;cursor:pointer;font-size:13px
+}
+button:hover{background:#264b7a}
+.badge{
+  display:inline-block;padding:4px 10px;border-radius:999px;
+  font-size:13px;font-weight:bold
+}
+.badge.low{background:#173526;color:#4ade80}
+.badge.medium{background:#422c11;color:#fbbf24}
+.badge.high{background:#451b25;color:#fca5a5}
+.disclaimer{
+  margin-top:12px;font-size:12px;color:#94a3b8
+}
+footer{text-align:center;color:#94a3b8;padding:25px}
+</style>
+</head>
+
+<body>
+
+<header>
+  <div>
+    <h1>RiverSense</h1>
+    <small>IoT &amp; ML Riverbank Erosion Early Warning System</small>
+  </div>
+  <div class="status-row">
+    <div>MQTT: <span id="connection" class="warning">Connecting...</span></div>
+    <div>ML API: <span id="mlStatus" class="watch">Waking up...</span></div>
+  </div>
+</header>
+
+<main>
+
+<h2>Live Sensor Monitoring</h2>
+<p>Real-time ESP32-S3 environmental and riverbank sensor readings + 1-hour ML risk forecast</p>
+
+<div class="grid">
+
+<div class="card">
+<h3>Water Level</h3>
+<div class="value" id="water">--</div>
+<div class="unit">cm (0–75 cm demo scale)</div>
+</div>
+
+<div class="card">
+<h3>Temperature</h3>
+<div class="value" id="temperature">--</div>
+<div class="unit">°C</div>
+</div>
+
+<div class="card">
+<h3>Humidity</h3>
+<div class="value" id="humidity">--</div>
+<div class="unit">%</div>
+</div>
+
+<div class="card">
+<h3>Rain Sensor</h3>
+<div class="value" id="rain">--</div>
+<div class="unit">Raw ADC value</div>
+</div>
+
+<div class="card">
+<h3>Heavy Rain</h3>
+<div class="value" id="heavyRain">--</div>
+</div>
+
+<div class="card">
+<h3>Soil Moisture</h3>
+<div class="value" id="soil">--</div>
+<div class="unit">Digital reading</div>
+</div>
+
+<div class="card">
+<h3>MPU6050 Shake</h3>
+<div class="value" id="shake">--</div>
+<div class="unit">g</div>
+</div>
+
+<div class="card">
+<h3>Bank Movement</h3>
+<div class="value" id="movement">--</div>
+</div>
+
+</div>
+
+<div id="alertBox">Waiting for sensor data...</div>
+
+<section class="ml-panel">
+  <div class="ml-header">
+    <h2>ML Early-Warning Forecast (Next 1 Hour)</h2>
+    <div class="btn-group">
+      <button type="button" onclick="wakeMlApi()">Ping ML API</button>
+      <button type="button" onclick="sendDemoSample('normal')">Test Normal Sample</button>
+      <button type="button" onclick="sendDemoSample('risk')">Test High-Risk Sample</button>
+      <button type="button" id="resumeMqttBtn" onclick="resumeLiveMqtt()" style="display:none;background:#173526;border-color:#22c55e;">Resume Live MQTT</button>
+    </div>
+  </div>
+
+  <div class="grid" style="margin-top:0">
+    <div class="card">
+      <h3>Predicted Risk Class</h3>
+      <div class="value"><span id="mlClass" class="badge">--</span></div>
+      <div class="unit" id="mlModelName">Model: --</div>
+    </div>
+
+    <div class="card">
+      <h3>High-Risk Probability</h3>
+      <div class="value" id="mlProb">--</div>
+      <div class="unit">Binary label: <span id="mlLabel">--</span></div>
+    </div>
+
+    <div class="card">
+      <h3>Class Probabilities</h3>
+      <div class="value" style="font-size:16px;line-height:1.6" id="mlClassProbs">
+        Low: -- | Medium: -- | High: --
+      </div>
+      <div class="unit">Buffered history points: <span id="mlHistoryCount">0</span></div>
+    </div>
+  </div>
+
+  <div class="disclaimer">
+    Note: Predictions come from a prototype model trained on synthetic proxy-labeled data and do not represent verified real-world erosion accuracy. Render free-tier API may take ~30–50s to wake after 15 min idle.
+  </div>
+</section>
+
+<div class="chart">
+<h3>Water Level History</h3>
+<canvas id="waterChart"></canvas>
+</div>
+
+<div class="chart">
+<h3>Temperature History</h3>
+<canvas id="tempChart"></canvas>
+</div>
+
+<div class="chart">
+<h3>Humidity History</h3>
+<canvas id="humidityChart"></canvas>
+</div>
+
+<p>Last Updated: <span id="lastUpdate">--</span></p>
+
+</main>
+
+<footer>
+RiverSense | IoT &amp; ML Riverbank Erosion Monitoring System
+</footer>
+
+<script>
+
+// RENDER ML API CONFIGURATION
+const ML_API_BASE = "https://backend-capstone-3qkn.onrender.com";
+
+// MQTT CONFIGURATION
+const broker = "wss://test.mosquitto.org:8081/mqtt";
+const topic = "riversense/sensors";
+
+const client = mqtt.connect(broker, {
+  clientId: "RiverSense_Web_" + Math.random().toString(16).slice(2),
+  clean: true,
+  connectTimeout: 10000,
+  reconnectPeriod: 3000
+});
+
+const connection = document.getElementById("connection");
+const mlStatus = document.getElementById("mlStatus");
+
+client.on("connect", () => {
+  connection.innerText = "CONNECTED";
+  connection.className = "normal";
+  client.subscribe(topic);
+});
+
+client.on("offline", () => {
+  connection.innerText = "OFFLINE";
+  connection.className = "warning";
+});
+
+client.on("error", () => {
+  connection.innerText = "ERROR";
+  connection.className = "warning";
+});
+
+// WAKE RENDER ML API ON LOAD
+async function wakeMlApi() {
+  mlStatus.innerText = "Waking up...";
+  mlStatus.className = "watch";
+  try {
+    const res = await fetch(`${ML_API_BASE}/health`);
+    if (res.ok) {
+      mlStatus.innerText = "ONLINE";
+      mlStatus.className = "normal";
+    } else {
+      mlStatus.innerText = "ERROR (" + res.status + ")";
+      mlStatus.className = "warning";
+    }
+  } catch (err) {
+    mlStatus.innerText = "UNREACHABLE";
+    mlStatus.className = "warning";
+  }
+}
+wakeMlApi();
+
+// CHART CONFIGURATION
+function createChart(id, label) {
+  return new Chart(document.getElementById(id), {
+    type: "line",
+    data: {
+      labels: [],
+      datasets: [{
+        label: label,
+        data: [],
+        borderWidth: 2,
+        tension: 0.3
+      }]
+    },
+    options: {
+      responsive: true,
+      animation: false,
+      scales: {
+        x: { ticks: { color: "#94a3b8" } },
+        y: { ticks: { color: "#94a3b8" } }
+      },
+      plugins: {
+        legend: { labels: { color: "#e5e7eb" } }
+      }
+    }
+  });
+}
+
+const waterChart = createChart("waterChart", "Water Level (cm)");
+const tempChart = createChart("tempChart", "Temperature (°C)");
+const humidityChart = createChart("humidityChart", "Humidity (%)");
+
+function updateChart(chart, value) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return;
+
+  const time = new Date().toLocaleTimeString();
+
+  chart.data.labels.push(time);
+  chart.data.datasets[0].data.push(value);
+
+  if (chart.data.labels.length > 20) {
+    chart.data.labels.shift();
+    chart.data.datasets[0].data.shift();
+  }
+
+  chart.update("none");
+}
+
+let lastMlRequestAt = 0;
+let mlRequestInFlight = false;
+let demoPaused = false;
+let latestMlSeq = 0;
+
+function renderMlPrediction(pred) {
+  mlStatus.innerText = "ONLINE";
+  mlStatus.className = "normal";
+
+  const cls = pred.erosion_risk_class || "--";
+  const clsEl = document.getElementById("mlClass");
+  clsEl.innerText = cls.toUpperCase();
+  clsEl.className = "badge " + cls.toLowerCase();
+
+  document.getElementById("mlProb").innerText =
+    (Number(pred.high_risk_probability) * 100).toFixed(1) + "%";
+  document.getElementById("mlLabel").innerText =
+    pred.erosion_risk_label === 1 ? "1 (High Risk)" : "0 (Low/Normal)";
+  document.getElementById("mlModelName").innerText =
+    "Model: " + (pred.model_name || "--");
+  document.getElementById("mlHistoryCount").innerText =
+    pred.buffered_history_count ?? "stateless demo";
+
+  const cp = pred.class_probabilities || {};
+  const fmt = (k) => cp[k] != null ? (cp[k] * 100).toFixed(1) + "%" : "--";
+  document.getElementById("mlClassProbs").innerText =
+    `Low: ${fmt("Low")} | Medium: ${fmt("Medium")} | High: ${fmt("High")}`;
+}
+
+async function callMlEndpoint(endpoint, payload) {
+  const seq = ++latestMlSeq;
+  mlRequestInFlight = true;
+  lastMlRequestAt = Date.now();
+  try {
+    const res = await fetch(`${ML_API_BASE}${endpoint}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const pred = await res.json();
+    // Ignore stale/out-of-order responses or MQTT responses arriving after demo pause
+    if (seq !== latestMlSeq) return;
+    if (endpoint === "/predict-mqtt" && demoPaused) return;
+    renderMlPrediction(pred);
+  } catch (err) {
+    if (seq !== latestMlSeq) return;
+    console.error("ML API error:", err);
+    mlStatus.innerText = "ERROR / SLEEPING";
+    mlStatus.className = "warning";
+  } finally {
+    mlRequestInFlight = false;
+  }
+}
+
+async function predictWithMlApi(data) {
+  const nowMs = Date.now();
+  if (mlRequestInFlight || nowMs - lastMlRequestAt < 2000) return;
+
+  const rawWater = Number(data.water_level);
+  if (!Number.isFinite(rawWater) || rawWater < 0) return;
+  const clampedWater = Math.min(75, Math.max(0, rawWater));
+
+  const tempVal = Number(data.temperature);
+  const humVal = Number(data.humidity);
+  const shakeVal = Number(data.shake_value);
+  const rainVal = Number(data.rain_value);
+
+  const payload = {
+    station_id: data.station_id || "Node1",
+    station_code: Number.isFinite(Number(data.station_code)) ? Number(data.station_code) : 1,
+    water_level: clampedWater,
+    water_alert: data.water_alert != null ? Number(data.water_alert) : undefined,
+    rain_value: Number.isFinite(rainVal) ? Math.min(4095, Math.max(0, Math.round(rainVal))) : 3800,
+    heavy_rain: data.heavy_rain != null ? Number(data.heavy_rain) : undefined,
+    soil_value: data.soil_value != null ? Number(data.soil_value) : (data.soil_wet ? 1 : 0),
+    soil_wet: data.soil_wet != null ? Number(data.soil_wet) : undefined,
+    temperature: Number.isFinite(tempVal) && tempVal >= 0 ? tempVal : null,
+    humidity: Number.isFinite(humVal) && humVal >= 0 ? humVal : null,
+    shake_value: Number.isFinite(shakeVal) && shakeVal >= 0 ? shakeVal : 0.005,
+    shake_alert: data.shake_alert != null ? Number(data.shake_alert) : undefined
+  };
+
+  await callMlEndpoint("/predict-mqtt", payload);
+}
+
+function applySensorUpdate(data, sourceLabel, skipMl) {
+  const set = (id, value) => {
+    document.getElementById(id).innerText = value;
+  };
+
+  set("water", data.water_level >= 0
+    ? Number(data.water_level).toFixed(2) : "Sensor Error");
+
+  set("temperature", data.temperature >= 0
+    ? Number(data.temperature).toFixed(2) : "--");
+
+  set("humidity", data.humidity >= 0
+    ? Number(data.humidity).toFixed(2) : "--");
+
+  set("rain", data.rain_value ?? "--");
+
+  set("heavyRain", data.heavy_rain ? "DETECTED" : "NO");
+
+  set("soil", data.soil_wet ? "WET" : "DRY");
+
+  set("shake", Number(data.shake_value ?? 0).toFixed(3));
+
+  set("movement", data.shake_alert ? "DETECTED" : "NORMAL");
+
+  const alertBox = document.getElementById("alertBox");
+
+  if (data.final_alert) {
+    alertBox.className = "danger";
+    alertBox.innerText = "⚠ WARNING: RIVERBANK RISK INDICATOR DETECTED";
+  } else {
+    alertBox.className = "";
+    alertBox.innerText = "✓ NORMAL: NO ALERT CONDITION DETECTED";
+  }
+
+  updateChart(waterChart, Number(data.water_level));
+  updateChart(tempChart, Number(data.temperature));
+  updateChart(humidityChart, Number(data.humidity));
+
+  set("lastUpdate", new Date().toLocaleString() + (sourceLabel ? ` (${sourceLabel})` : ""));
+  if (!skipMl) {
+    predictWithMlApi(data);
+  }
+}
+
+function resumeLiveMqtt() {
+  demoPaused = false;
+  document.getElementById("resumeMqttBtn").style.display = "none";
+  document.getElementById("lastUpdate").innerText = "Waiting for next live MQTT message...";
+}
+
+// SIMULATED TEST PAYLOADS FOR DEMO WHEN HARDWARE IS OFF (calls stateless /predict)
+async function sendDemoSample(mode) {
+  demoPaused = true;
+  document.getElementById("resumeMqttBtn").style.display = "inline-block";
+  document.getElementById("mlProb").innerText = "...";
+  document.getElementById("mlLabel").innerText = "Scoring...";
+
+  if (mode === "risk") {
+    applySensorUpdate({
+      water_level: 63.5,
+      rain_value: 920,
+      heavy_rain: 1,
+      soil_wet: 1,
+      temperature: 27.0,
+      humidity: 94.0,
+      shake_value: 0.095,
+      shake_alert: 1,
+      final_alert: 1
+    }, "Simulated High-Risk Sample — Live MQTT paused", true);
+
+    await callMlEndpoint("/predict", {
+      station_code: 2,
+      water_level_cm: 63.5,
+      water_level_change_1h_cm: -4.2,
+      water_level_change_3h_cm: 8.5,
+      water_alert: 1,
+      rain_value: 920,
+      rain_detected: 1,
+      heavy_rain: 1,
+      rain_events_6h: 24,
+      soil_value: 1,
+      soil_wet: 1,
+      soil_moisture_percent: 86.5,
+      temperature_c: 27.0,
+      humidity_percent: 94.0,
+      shake_value: 0.095,
+      mpu_tilt_deviation_deg: 6.4,
+      mpu_tilt_max_1h_deg: 6.4,
+      mpu_vibration_1h: 0.068,
+      shake_alert: 1
+    });
+  } else {
+    applySensorUpdate({
+      water_level: 24.5,
+      rain_value: 3820,
+      heavy_rain: 0,
+      soil_wet: 0,
+      temperature: 31.5,
+      humidity: 64.0,
+      shake_value: 0.004,
+      shake_alert: 0,
+      final_alert: 0
+    }, "Simulated Normal Sample — Live MQTT paused", true);
+
+    await callMlEndpoint("/predict", {
+      station_code: 1,
+      water_level_cm: 24.5,
+      water_level_change_1h_cm: -0.2,
+      water_level_change_3h_cm: -0.4,
+      water_alert: 0,
+      rain_value: 3820,
+      rain_detected: 0,
+      heavy_rain: 0,
+      rain_events_6h: 0,
+      soil_value: 0,
+      soil_wet: 0,
+      soil_moisture_percent: 44.0,
+      temperature_c: 31.5,
+      humidity_percent: 64.0,
+      shake_value: 0.004,
+      mpu_tilt_deviation_deg: 0.25,
+      mpu_tilt_max_1h_deg: 0.40,
+      mpu_vibration_1h: 0.004,
+      shake_alert: 0
+    });
+  }
+}
+
+// RECEIVE MQTT DATA
+client.on("message", (receivedTopic, message) => {
+  if (receivedTopic !== topic || demoPaused) return;
+  try {
+    const data = JSON.parse(message.toString());
+    applySensorUpdate(data, "Live MQTT", false);
+  } catch (error) {
+    console.error("Invalid MQTT data:", error);
+  }
+});
+
+</script>
+
+</body>
+</html>
