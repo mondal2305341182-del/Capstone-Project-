@@ -87,6 +87,7 @@ footer{text-align:center;color:#94a3b8;padding:25px}
     <small>IoT &amp; ML Riverbank Erosion Early Warning System</small>
   </div>
   <div class="status-row">
+    <div>Station: <span id="stationId" class="normal">--</span></div>
     <div>MQTT: <span id="connection" class="warning">Connecting...</span></div>
     <div>ML API: <span id="mlStatus" class="watch">Waking up...</span></div>
   </div>
@@ -231,6 +232,8 @@ const client = mqtt.connect(broker, {
 
 const connection = document.getElementById("connection");
 const mlStatus = document.getElementById("mlStatus");
+const stationEl = document.getElementById("stationId");
+mlStatus.title = "Endpoint: " + ML_API_BASE;
 
 client.on("connect", () => {
   connection.innerText = "CONNECTED";
@@ -424,6 +427,9 @@ function applySensorUpdate(data, sourceLabel, skipMl) {
   set("shake", Number(data.shake_value ?? 0).toFixed(3));
 
   set("movement", data.shake_alert ? "DETECTED" : "NORMAL");
+  if (stationEl) {
+    stationEl.innerText = data.station_id || "Node1";
+  }
 
   const alertBox = document.getElementById("alertBox");
 
@@ -448,6 +454,7 @@ function applySensorUpdate(data, sourceLabel, skipMl) {
 function resumeLiveMqtt() {
   demoPaused = false;
   document.getElementById("resumeMqttBtn").style.display = "none";
+  if (stationEl) stationEl.innerText = "--";
   document.getElementById("lastUpdate").innerText = "Waiting for next live MQTT message...";
 }
 
@@ -460,6 +467,7 @@ async function sendDemoSample(mode) {
 
   if (mode === "risk") {
     applySensorUpdate({
+      station_id: "Demo-Node2",
       water_level: 63.5,
       rain_value: 920,
       heavy_rain: 1,
@@ -494,6 +502,7 @@ async function sendDemoSample(mode) {
     });
   } else {
     applySensorUpdate({
+      station_id: "Demo-Node1",
       water_level: 24.5,
       rain_value: 3820,
       heavy_rain: 0,
