@@ -1,0 +1,79 @@
+{
+  "project": "RiverSense",
+  "dataset": "RiverSense_Synthetic_5000_Rows.csv",
+  "best_binary_model": "Gradient Boosting (HistGB)",
+  "feature_columns": [
+    "station_code",
+    "water_level_cm",
+    "water_level_change_1h_cm",
+    "water_level_change_3h_cm",
+    "water_alert",
+    "rain_value",
+    "rain_detected",
+    "heavy_rain",
+    "rain_events_6h",
+    "soil_value",
+    "soil_wet",
+    "soil_moisture_percent",
+    "temperature_c",
+    "humidity_percent",
+    "shake_value",
+    "mpu_tilt_deviation_deg",
+    "mpu_tilt_max_1h_deg",
+    "mpu_vibration_1h",
+    "shake_alert"
+  ],
+  "binary_classes": {
+    "0": "Low/No high erosion risk (next 1h)",
+    "1": "High erosion risk (next 1h)"
+  },
+  "multiclass_classes": [
+    "High",
+    "Low",
+    "Medium"
+  ],
+  "binary_val_metrics": {
+    "Model": "Gradient Boosting (HistGB)",
+    "Split": "val",
+    "Accuracy": 0.9645748987854251,
+    "Precision": 0.905,
+    "Recall": 0.9187817258883249,
+    "F1": 0.9118387909319899,
+    "ROC-AUC": 0.9873321054759444,
+    "CM": [
+      [
+        772,
+        19
+      ],
+      [
+        16,
+        181
+      ]
+    ]
+  },
+  "binary_test_metrics": {
+    "Model": "Gradient Boosting (HistGB)",
+    "Split": "test",
+    "Accuracy": 0.859026369168357,
+    "Precision": 0.8246013667425968,
+    "Recall": 0.8537735849056604,
+    "F1": 0.8389339513325609,
+    "ROC-AUC": 0.9474291613509701,
+    "CM": [
+      [
+        485,
+        77
+      ],
+      [
+        62,
+        362
+      ]
+    ]
+  },
+  "multiclass_test_metrics": {
+    "Accuracy": 0.8468559837728195,
+    "Macro_F1": 0.8559393534129498,
+    "Macro_OvR_ROC_AUC": 0.9544717083144066
+  },
+  "research_integrity_notice": "Trained on synthetic proxy-labeled data; not verified real-world erosion accuracy."
+}
