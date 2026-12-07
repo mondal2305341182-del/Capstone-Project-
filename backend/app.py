@@ -87,6 +87,12 @@ class MqttPayload(BaseModel):
     shake_alert: Optional[int] = None
 
 
+def _clean_optional_float(value: Optional[float]) -> float:
+    if value is None or math.isnan(value):
+        return float(np.nan)
+    return float(value)
+
+
 def _score_dataframe(df_in: pd.DataFrame) -> Dict:
     df_ordered = df_in[FEATURE_COLS]
     bin_pred = int(binary_model.predict(df_ordered)[0])
@@ -123,6 +129,22 @@ def health() -> Dict:
     return {"status": "ok"}
 
 
+@app.get("/model-info")
+def model_info() -> Dict:
+    return {
+        "project": metadata.get("project"),
+        "dataset": metadata.get("dataset"),
+        "best_binary_model": metadata.get("best_binary_model"),
+        "feature_columns": FEATURE_COLS,
+        "binary_classes": metadata.get("binary_classes"),
+        "multiclass_classes": metadata.get("multiclass_classes"),
+        "binary_val_metrics": metadata.get("binary_val_metrics"),
+        "binary_test_metrics": metadata.get("binary_test_metrics"),
+        "multiclass_test_metrics": metadata.get("multiclass_test_metrics"),
+        "research_integrity_notice": metadata.get("research_integrity_notice"),
+    }
+
+
 @app.post("/predict")
 def predict_features(payload: FeaturePayload) -> Dict:
     rain_detected = payload.rain_detected if payload.rain_detected is not None else int(payload.rain_value <= 2850)
@@ -149,8 +171,8 @@ def predict_features(payload: FeaturePayload) -> Dict:
         "soil_value": payload.soil_value,
         "soil_wet": soil_wet,
         "soil_moisture_percent": soil_pct,
-        "temperature_c": np.nan if payload.temperature_c is None else payload.temperature_c,
-        "humidity_percent": np.nan if payload.humidity_percent is None else payload.humidity_percent,
+        "temperature_c": _clean_optional_float(payload.temperature_c),
+        "humidity_percent": _clean_optional_float(payload.humidity_percent),
         "shake_value": payload.shake_value,
         "mpu_tilt_deviation_deg": tilt_est,
         "mpu_tilt_max_1h_deg": tilt_max_1h,
@@ -220,8 +242,8 @@ def predict_mqtt(payload: MqttPayload) -> Dict:
         "soil_value": payload.soil_value,
         "soil_wet": soil_wet,
         "soil_moisture_percent": soil_pct_est,
-        "temperature_c": np.nan if (payload.temperature is None or math.isnan(payload.temperature)) else payload.temperature,
-        "humidity_percent": np.nan if (payload.humidity is None or math.isnan(payload.humidity)) else payload.humidity,
+        "temperature_c": _clean_optional_float(payload.temperature),
+        "humidity_percent": _clean_optional_float(payload.humidity),
         "shake_value": payload.shake_value,
         "mpu_tilt_deviation_deg": tilt_est,
         "mpu_tilt_max_1h_deg": tilt_max_1h,
