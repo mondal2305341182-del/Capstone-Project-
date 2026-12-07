@@ -165,7 +165,6 @@ footer{text-align:center;color:#94a3b8;padding:25px}
     <div class="card">
       <h3>Predicted Risk Class</h3>
       <div class="value"><span id="mlClass" class="badge">--</span></div>
-      <div class="unit" id="mlModelName">Model: --</div>
     </div>
 
     <div class="card">
@@ -336,8 +335,6 @@ function renderMlPrediction(pred) {
     (Number(pred.high_risk_probability) * 100).toFixed(1) + "%";
   document.getElementById("mlLabel").innerText =
     pred.erosion_risk_label === 1 ? "1 (High Risk)" : "0 (Low/Normal)";
-  document.getElementById("mlModelName").innerText =
-    "Model: " + (pred.model_name || "--");
   document.getElementById("mlHistoryCount").innerText =
     pred.buffered_history_count ?? "stateless demo";
 
