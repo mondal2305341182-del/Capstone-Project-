@@ -127,3 +127,36 @@ def test_predict_mqtt_buffers_station_history():
     assert second.status_code == 200
     assert first.json()["buffered_history_count"] == 1
     assert second.json()["buffered_history_count"] == 2
+
+
+def test_predict_mqtt_handles_missing_temp_and_separates_stations():
+    node_a = client.post(
+        "/predict-mqtt",
+        json={
+            "station_id": "NodeA",
+            "station_code": 1,
+            "water_level": 60.0,
+            "rain_value": 1200,
+            "soil_value": 1,
+            "temperature": None,
+            "humidity": float("nan") if False else None,
+            "shake_value": 0.09,
+        },
+    )
+    node_b = client.post(
+        "/predict-mqtt",
+        json={
+            "station_id": "NodeB",
+            "station_code": 2,
+            "water_level": 20.0,
+            "rain_value": 3900,
+            "soil_value": 0,
+            "shake_value": 0.005,
+        },
+    )
+    assert node_a.status_code == 200
+    assert node_b.status_code == 200
+    assert node_a.json()["buffered_history_count"] == 1
+    assert node_b.json()["buffered_history_count"] == 1
+    assert node_a.json()["erosion_risk_label"] == 1
+    assert node_b.json()["erosion_risk_label"] == 0
